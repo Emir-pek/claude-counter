@@ -7,6 +7,29 @@ resets.
 
 *Türkçe: [README.tr.md](README.tr.md)*
 
+> ## ⚠️ This branch is a work in progress
+>
+> You are on the **`qt`** branch: a rewrite of the widget's interface in
+> **PySide6 (Qt)**. It runs, but it is not finished and it is not the stable
+> release. For the stable version, switch to
+> [`main`](https://github.com/Emir-pek/claude-counter/tree/main).
+>
+> **Right now the widget can only sign in through Claude Code.** It reads the
+> session file that Claude Code writes, and Claude Code is also the thing that
+> keeps that session fresh. In practice this means: if you have not used Claude
+> Code for several hours, the session goes stale and the widget stops updating
+> until you open Claude Code again.
+>
+> **This is a limitation of how it signs in, not of what it measures.** The
+> 5-hour and weekly limits belong to your subscription, so the numbers already
+> cover everything — Claude Code, claude.ai in the browser, the desktop app,
+> Cowork, and the IDE extensions.
+>
+> **Planned:** signing in without depending on Claude Code, so the widget keeps
+> working for people who use the desktop app or the web only. Work on this has
+> started (see [`auth.py`](auth.py)) but is **paused and unverified** — see
+> [Experimental: standalone authentication](#experimental-standalone-authentication).
+
 ![Claude Counter](docs/screenshot.png)
 
 > **Note:** the row labels read `5h` (5-hour) and `7d` (weekly). A status
@@ -35,7 +58,29 @@ resets.
 > any of them moves the percentages — including while Claude Code itself is
 > closed.
 
+## Two versions live in this branch
+
+| | Stable (Tk) | New (Qt) |
+| --- | --- | --- |
+| Launcher | `baslat.bat` | `qt_baslat.bat` |
+| Entry point | `main.py` | `qt_main.py` |
+| Toolkit | CustomTkinter | PySide6 |
+| Status | Works, unchanged | **In development** |
+
+The Tk version is untouched, so you can run either one and compare. The Qt
+rewrite exists because the hover animation stuttered badly in Tk: every frame
+resized a real Win32 window, which meant a full layout pass and a
+`SetWindowRgn` call per frame (~15 ms of fixed cost each). The Qt version keeps
+the window at a fixed size and animates only what it paints, so a frame costs
+one `QPainter` redraw.
+
 ## Install and run
+
+**Qt version (in development):** double-click **`qt_baslat.bat`**. The first
+run creates a local `.venv-qt` and downloads PySide6, which is a large package
+— expect a few minutes. Later runs open instantly.
+
+**Stable Tk version:**
 
 1. Download the code: **Code → Download ZIP**, then extract it (or
    `git clone` the repository).
@@ -88,6 +133,38 @@ it does before you run it:
   the last good data meanwhile, and the status line turns amber rather than red
   because the condition clears itself.
 
+## Experimental: standalone authentication
+
+`auth.py` and `usage_cache.py` are an unfinished attempt to remove the Claude
+Code dependency described at the top of this file. **Do not rely on them yet.**
+
+The idea: `~/.claude/.credentials.json` holds a refresh token as well as an
+access token, so the widget could renew its own session instead of waiting for
+Claude Code to do it. `auth.py` implements that — it refreshes only when the
+token is actually about to expire, re-reads the file first in case Claude Code
+got there first, holds a lock, writes back atomically, remembers which endpoint
+worked, and backs off after failures.
+
+**What is unverified:** the OAuth token endpoint answers every refresh attempt
+from this client with HTTP 429, and it keeps doing so after hours of waiting
+while the usage endpoint on the same machine works fine. So the refresh path
+has never once succeeded end to end. It may be endpoint-level bot protection
+rather than an actual rate limit; that is untested.
+
+**What was ruled out:** a long-lived token from `claude setup-token` returns
+HTTP 403 on the usage endpoint. Anthropic's documentation says such a token
+"can only make model requests", and reading usage is not a model request.
+
+Two safety notes, since this code touches your Claude Code session:
+
+- Refresh tokens rotate on use, so a successful refresh **must** be written
+  back or Claude Code's own session breaks. `auth.py` does write back.
+- If Claude Code is running at the same time, both processes can try to refresh
+  at once. This is narrowed but not eliminated; worst case you sign in again.
+
+`tools/auth_probe.py` reports on all of this without touching anything
+(`--offline` makes no network requests at all).
+
 ## Development
 
 ```
@@ -97,7 +174,16 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 ```
 
-Run from source without the launcher: `pythonw main.py`
+Run from source without the launcher: `pythonw main.py` (Tk) or
+`pythonw qt_main.py` (Qt, needs `pip install -r requirements-qt.txt`).
+
+Qt-specific files: `qt_main.py` wires the poller and the fetch thread to the
+card, `qt_app.py` is the whole interface — one translucent fixed-size window
+painted entirely with `QPainter`, no child widgets — and `qt_geometry.py` holds
+its pure layout math (window rect, the card's rect inside it, the easing and
+pulse curves), testable without opening a window. Set
+`CLAUDE_COUNTER_DEBUG=1` to have each animation print how many frames it
+produced and how many of them actually reached the screen.
 
 Layout: `main.py` wires everything together, `scheduling.py` decides when the
 next poll happens (interval, backoff, one-request-at-a-time), `app.py` is the
