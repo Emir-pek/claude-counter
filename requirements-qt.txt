@@ -1,0 +1,9 @@
+# PySide6 sürümünün (qt_main.py) bağımlılıkları.
+#
+# Ayrı dosya: Tk sürümü (main.py) hâlâ çalışır durumda duruyor ve
+# customtkinter'a bağlı. İki sürümden biri silindiğinde bu dosya
+# requirements.txt ile birleştirilir.
+#
+# LGPL: pip ile kurulan PySide6'ya dinamik bağlanmak projenin MIT
+# lisansıyla uyumlu. (Aynı işi yapan PyQt6 GPL'dir, ona geçilmemeli.)
+PySide6>=6.6,<7
