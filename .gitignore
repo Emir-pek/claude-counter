@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-qt/
 venv/
 .pytest_cache/
 .claude/
@@ -15,3 +16,7 @@ tools/*
 !tools/__init__.py
 !tools/gen_icon.py
 !tools/gen_crab.py
+!tools/auth_probe.py
+
+# Tasarım handoff çalışma dosyaları — yerelde kalır, depoyu şişirmesin.
+Claude Counter tasarım güncellemesi/

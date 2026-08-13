@@ -118,11 +118,26 @@ def parse_retry_after(value, now: datetime | None = None) -> float | None:
 
 
 def fetch_usage(path: str = CREDENTIALS_PATH, url: str = USAGE_URL,
-                opener=urllib.request.urlopen) -> "UsageData | UsageError":
+                opener=urllib.request.urlopen,
+                token_provider=None) -> "UsageData | UsageError":
+    """token_provider verilirse token'ı o üretir, yoksa eski davranış sürer.
+
+    Parametre bilerek opsiyonel ve varsayılanı eski yol: Tk sürümü (main.py)
+    ve mevcut testler bu fonksiyonu doğrudan çağırıyor, imzayı zorunlu bir
+    argümanla değiştirmek ikisini de bozardı. Qt sürümü buraya
+    auth.get_access_token'ı geçiyor — tazeleme yeteneği o zincirde.
+    """
     try:
-        token = read_token(path)
+        token = token_provider() if token_provider else read_token(path)
     except NoCredentialsError:
         return UsageError("no_credentials", "No Claude session found")
+    except Exception as e:
+        # auth.AuthError buradan geçer. usage_client'ın auth'u import
+        # etmesini istemiyoruz (Tk sürümü onsuz da çalışabilmeli), o yüzden
+        # tipe değil, taşıdığı alanlara bakıyoruz.
+        kind = getattr(e, "kind", "unauthorized")
+        message = getattr(e, "message", None) or "Session expired — please log in"
+        return UsageError(kind, message)
 
     req = urllib.request.Request(url, headers={
         "Authorization": f"Bearer {token}",

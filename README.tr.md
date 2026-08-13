@@ -6,6 +6,29 @@ biri için renkli bir çubuk, canlı geri sayım ve sıfırlanmanın yerel saati
 
 *English: [README.md](README.md)*
 
+> ## ⚠️ Bu dal geliştirme aşamasında
+>
+> Şu an **`qt`** dalındasınız: widget arayüzünün **PySide6 (Qt)** ile yeniden
+> yazılmış hâli. Çalışıyor ama bitmedi ve kararlı sürüm değil. Kararlı sürüm
+> için [`main`](https://github.com/Emir-pek/claude-counter/tree/main) dalına
+> geçin.
+>
+> **Widget şu anda yalnızca Claude Code üzerinden oturum açabiliyor.** Claude
+> Code'un yazdığı oturum dosyasını okuyor ve o oturumu taze tutan şey de yine
+> Claude Code'un kendisi. Pratikte şu demek: birkaç saattir Claude Code
+> kullanmadıysanız oturum eskir ve siz Claude Code'u tekrar açana kadar widget
+> güncellenmeyi durdurur.
+>
+> **Bu, ölçtüğü şeyin değil, oturum açma biçiminin sınırı.** 5 saatlik ve
+> haftalık limitler aboneliğinize ait, dolayısıyla gösterilen rakamlar zaten
+> her şeyi kapsıyor: Claude Code, tarayıcıdaki claude.ai, masaüstü uygulaması,
+> Cowork ve IDE eklentileri.
+>
+> **Planlanan:** Claude Code'a bağlı olmadan oturum açabilmek; böylece yalnızca
+> masaüstü uygulamasını ya da web'i kullananlarda da çalışsın. Bu çalışma
+> başladı ([`auth.py`](auth.py)) ama **askıya alındı ve doğrulanmadı** — bkz.
+> [Deneysel: bağımsız oturum açma](#deneysel-bağımsız-oturum-açma).
+
 ![Claude Counter](docs/screenshot.png)
 
 ## Gereksinimler
@@ -29,7 +52,29 @@ biri için renkli bir çubuk, canlı geri sayım ve sıfırlanmanın yerel saati
 > Bunların herhangi birindeki kullanım yüzdeleri hareket ettirir — Claude Code
 > kapalıyken bile.
 
+## Bu dalda iki sürüm var
+
+| | Kararlı (Tk) | Yeni (Qt) |
+| --- | --- | --- |
+| Başlatıcı | `baslat.bat` | `qt_baslat.bat` |
+| Giriş noktası | `main.py` | `qt_main.py` |
+| Arayüz kütüphanesi | CustomTkinter | PySide6 |
+| Durum | Çalışıyor, değişmedi | **Geliştirme aşamasında** |
+
+Tk sürümüne dokunulmadı, ikisini yan yana çalıştırıp karşılaştırabilirsiniz.
+Qt'ye geçişin sebebi hover animasyonunun Tk'de takılmasıydı: her kare gerçek
+bir Win32 pencere boyutlandırması yapıyordu, yani kare başına tam bir yerleşim
+hesabı ve bir `SetWindowRgn` çağrısı (her biri ~15 ms sabit gider). Qt sürümü
+pencereyi sabit boyutta tutup yalnızca çizdiği şeyi animasyonluyor; kare
+maliyeti tek bir `QPainter` redraw'ına iniyor.
+
 ## Kurulum ve çalıştırma
+
+**Qt sürümü (geliştirme aşamasında):** **`qt_baslat.bat`** dosyasına çift
+tıklayın. İlk çalıştırma yerel bir `.venv-qt` kurup PySide6'yı indirir; büyük
+bir paket olduğu için birkaç dakika sürebilir. Sonraki açılışlar anında.
+
+**Kararlı Tk sürümü:**
 
 1. Kodu indirin: **Code → Download ZIP**, sonra arşivi çıkarın (ya da
    `git clone` yapın).
@@ -81,6 +126,40 @@ tam olarak bilmelisiniz:
   devam eder; durum yazısı kırmızı değil amber olur, çünkü bu durum kendi
   kendine geçer.
 
+## Deneysel: bağımsız oturum açma
+
+`auth.py` ve `usage_cache.py`, bu dosyanın başında anlatılan Claude Code
+bağımlılığını kaldırmak için yapılmış yarım kalmış bir çalışma. **Henüz
+güvenmeyin.**
+
+Fikir şu: `~/.claude/.credentials.json` içinde erişim token'ının yanında bir de
+refresh token var, yani widget Claude Code'u beklemek yerine kendi oturumunu
+yenileyebilir. `auth.py` bunu yapıyor — yalnızca token gerçekten dolmak
+üzereyken yeniliyor, öncesinde dosyayı yeniden okuyup Claude Code'un öne geçip
+geçmediğine bakıyor, kilit tutuyor, atomik yazıyor, çalışan uç noktayı
+hatırlıyor ve başarısızlıktan sonra geri çekiliyor.
+
+**Doğrulanmayan şey:** OAuth token uç noktası bu istemciden gelen her yenileme
+denemesine HTTP 429 dönüyor ve saatlerce beklendikten sonra da dönmeye devam
+ediyor — aynı makinede kullanım uç noktası sorunsuz çalışırken. Yani yenileme
+yolu uçtan uca bir kez bile başarılı olmadı. Bu bir rate limit değil, uç nokta
+düzeyinde bot koruması olabilir; test edilmedi.
+
+**Elenen yol:** `claude setup-token` ile üretilen uzun ömürlü token kullanım
+uç noktasında HTTP 403 dönüyor. Anthropic'in dokümanı bu token'ın "yalnızca
+model istekleri yapabileceğini" söylüyor ve kullanım okumak model isteği değil.
+
+Bu kod Claude Code oturumunuza dokunduğu için iki güvenlik notu:
+
+- Refresh token'lar kullanıldıkça döner; başarılı bir yenilemenin sonucu
+  dosyaya geri **yazılmak zorunda**, yoksa Claude Code'un kendi oturumu bozulur.
+  `auth.py` geri yazıyor.
+- Claude Code aynı anda çalışıyorsa iki süreç birden yenilemeye kalkabilir. Bu
+  daraltıldı ama tamamen kapatılamadı; en kötü ihtimalle bir kez `/login`.
+
+`tools/auth_probe.py` bunların hepsini hiçbir şeye dokunmadan raporluyor
+(`--offline` ile hiç ağ isteği bile yapmıyor).
+
 ## Geliştirme
 
 ```
@@ -90,7 +169,16 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 ```
 
-Başlatıcı olmadan kaynaktan çalıştırma: `pythonw main.py`
+Başlatıcı olmadan kaynaktan çalıştırma: `pythonw main.py` (Tk) ya da
+`pythonw qt_main.py` (Qt; `pip install -r requirements-qt.txt` gerekir).
+
+Qt'ye özgü dosyalar: `qt_main.py` poller'ı ve çekim thread'ini karta bağlar,
+`qt_app.py` arayüzün tamamıdır — sabit boyutlu tek bir şeffaf pencere, tamamen
+`QPainter` ile çizilir, çocuk widget yoktur — ve `qt_geometry.py` onun saf
+yerleşim matematiğini tutar (pencere dikdörtgeni, kartın içindeki dikdörtgeni,
+yumuşatma ve nabız eğrileri); pencere açmadan test edilebilir.
+`CLAUDE_COUNTER_DEBUG=1` ile her animasyonun kaç kare ürettiğini ve bunların
+kaçının gerçekten ekrana çıktığını yazdırabilirsiniz.
 
 Dosya düzeni: `main.py` parçaları birbirine bağlar, `scheduling.py` bir sonraki
 sorgunun ne zaman yapılacağına karar verir (aralık, geri çekilme, aynı anda tek
